@@ -1,0 +1,556 @@
+% CMP4509 Introduction to Deep Learning -- Term project report template
+% Compiles with pdfLaTeX + BibTeX (Overleaf: upload this folder or the .zip).
+%
+% The grey boxes are guides describing what is expected in each section.
+% Keep them visible while writing. Before submitting, hide them all by
+% changing \showguidestrue to \showguidesfalse below.
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[margin=2.5cm]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+% Turkish glyphs that the T1 (ec) encoding cannot render directly are mapped to
+% T1-safe accent commands so author names typeset correctly under pdfLaTeX.
+\usepackage{newunicodechar}
+\newunicodechar{İ}{\.{I}}
+\newunicodechar{ı}{\i}
+\newunicodechar{ğ}{\u{g}}
+\newunicodechar{Ğ}{\u{G}}
+\newunicodechar{ş}{\c{s}}
+\newunicodechar{Ş}{\c{S}}
+\newunicodechar{ç}{\c{c}}
+\newunicodechar{Ç}{\c{C}}
+\newunicodechar{ö}{\"{o}}
+\newunicodechar{Ö}{\"{O}}
+\newunicodechar{ü}{\"{u}}
+\newunicodechar{Ü}{\"{U}}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{multirow}
+\usepackage{caption}
+\usepackage{subcaption}
+\usepackage{xcolor}
+\usepackage{enumitem}
+\usepackage[round]{natbib}
+\usepackage[colorlinks=true,linkcolor=blue,citecolor=blue,urlcolor=blue]{hyperref}
+
+% ---------------------------------------------------------------------------
+% Guide boxes
+\newif\ifshowguides
+\showguidestrue   % change to \showguidesfalse before submitting
+\definecolor{guidebg}{gray}{0.93}
+\definecolor{guideframe}{gray}{0.55}
+\newcommand{\guide}[1]{%
+  \ifshowguides
+  \par\medskip\noindent
+  \fcolorbox{guideframe}{guidebg}{%
+    \begin{minipage}{\dimexpr\linewidth-2\fboxsep-2\fboxrule\relax}
+      \small\textbf{Guide.}
+      \begin{itemize}[leftmargin=1.2em,itemsep=1pt,topsep=2pt]
+        #1
+      \end{itemize}
+    \end{minipage}}%
+  \par\medskip
+  \fi}
+% ---------------------------------------------------------------------------
+
+% Notation shortcuts (optional)
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\E}{\mathbb{E}}
+\newcommand{\vect}[1]{\mathbf{#1}}
+
+\title{Reproducing ``\textit{On Calibration of Modern Neural Networks}'':
+A Reproduction Study\\[0.3em]
+\large CMP4509 Introduction to Deep Learning --- Term Project Report}
+\author{
+  Ahmet Selim Fedakar (Student ID: \texttt{2201081}) \and
+  İhsan Tanrıverdi (Student ID: \texttt{2485454}) \and
+  Kaan Develioğlu (Student ID: \texttt{2201217})
+}
+\date{\today}
+
+\begin{document}
+\maketitle
+
+% ---------------------------------------------------------------------------
+% Result placeholder macros.
+% The preamble above is left exactly as the template ships it, so the numeric
+% placeholders are defined here (after \begin{document}). The aggregate script
+% (../runs/aggregate.py) fills real mean values into these macros before the
+% final compile; until then they render as a bold ??.?? so missing numbers are
+% impossible to miss. Naming: <metric><Dataset><Stage>, e.g. \eceCTenAfter.
+% CTen = CIFAR-10, CHundred = CIFAR-100. Before = pre-temperature-scaling,
+% After = post-temperature-scaling. The paper targets are kept only as a
+% reference comment; the macros themselves ship unfilled.
+% ---------------------------------------------------------------------------
+% CIFAR-10, ResNet-110 -- paper target ECE 4.60% -> 0.83%
+\newcommand{\eceCTenBefore}{\textbf{??.??}}     % paper: 4.60
+\newcommand{\eceCTenAfter}{\textbf{??.??}}      % paper: 0.83
+% CIFAR-100, ResNet-110 -- paper target ECE 16.53% -> 1.26%
+\newcommand{\eceCHundredBefore}{\textbf{??.??}} % paper: 16.53
+\newcommand{\eceCHundredAfter}{\textbf{??.??}}  % paper: 1.26
+% Fitted temperatures (optimized on the held-out validation set)
+\newcommand{\tempCTen}{\textbf{??.??}}
+\newcommand{\tempCHundred}{\textbf{??.??}}
+% Test accuracy (unchanged by temperature scaling; one value per dataset)
+\newcommand{\accCTen}{\textbf{??.??}}
+\newcommand{\accCHundred}{\textbf{??.??}}
+
+\begin{abstract}
+We reproduce the central claim of \citet{guo2017calibration}: that modern deep
+networks are systematically overconfident, and that temperature scaling --- a
+single scalar parameter $T$ fitted by minimizing negative log-likelihood on a
+held-out validation set --- sharply reduces miscalibration while leaving test
+accuracy unchanged. We retrain a ResNet-110 on CIFAR-10 and CIFAR-100 under a
+free-GPU budget (Colab/Kaggle T4), using a fixed 45k/5k/10k train/validation/test
+split and three seeds $\{0,1,2\}$, and measure Expected Calibration Error (ECE)
+with $M=15$ equal-width confidence bins before and after calibration. Our target
+cells are the paper's ResNet-110 results: CIFAR-10 ECE $4.60\% \rightarrow 0.83\%$
+and CIFAR-100 ECE $16.53\% \rightarrow 1.26\%$. In our runs, uncalibrated ECE is
+\eceCTenBefore\,\% (CIFAR-10) and \eceCHundredBefore\,\% (CIFAR-100), falling to
+\eceCTenAfter\,\% and \eceCHundredAfter\,\% after temperature scaling with fitted
+temperatures $T=\tempCTen$ and $T=\tempCHundred$, at an unchanged test accuracy of
+\accCTen\,\% and \accCHundred\,\% respectively (mean over three seeds).
+\textbf{TODO: once \texttt{../runs/aggregate.py} fills the macros, state in one
+clause whether the claim held, partially held, or did not hold in our setting.}
+\end{abstract}
+
+\guide{
+  \item One paragraph, written last.
+  \item A reader should learn four things: which paper, which claim, in what setting, and the outcome.
+  \item Give your main result as a number (e.g.\ accuracy, mean $\pm$ std), not as ``good'' or ``promising''.
+}
+
+\section{Introduction}
+\label{sec:intro}
+A classifier is \emph{calibrated} when the confidence it reports for a prediction
+matches the empirical probability that the prediction is correct: among all inputs
+predicted with confidence $0.8$, about $80\%$ should in fact be correct. Calibrated
+confidences matter wherever a downstream decision uses the probability rather than
+only the top label --- medical triage, autonomous control, or any system that
+abstains or defers to a human below a confidence threshold. \citet{guo2017calibration}
+observe that although network accuracy improved steadily over the preceding years,
+calibration degraded over the same period: modern high-capacity networks became
+markedly overconfident. Their Figure~1 contrasts a shallow LeNet, which is close to
+calibrated, with a deep ResNet, whose average confidence sits far above its accuracy,
+and their Table~1 reports double-digit Expected Calibration Error (ECE) for several
+modern architectures.
+
+The specific claim we test is twofold. First, a modern network (ResNet-110) trained
+on CIFAR-10 and CIFAR-100 is substantially miscalibrated, with ECE well above the
+near-zero value a calibrated model would achieve. Second, \emph{temperature scaling}
+--- dividing the pre-softmax logits by a single scalar $T>0$ fitted by minimizing
+negative log-likelihood (NLL) on a held-out validation set --- removes most of this
+miscalibration \emph{without changing test accuracy}, because dividing all logits by
+a positive constant cannot change which logit is largest. Concretely, we reproduce
+two cells of \citet[Table~1]{guo2017calibration}: for ResNet-110 the paper reports ECE
+falling from $4.60\%$ to $0.83\%$ on CIFAR-10 and from $16.53\%$ to $1.26\%$ on
+CIFAR-100 after temperature scaling. This is a testable comparison: it names what is
+measured (ECE, accuracy), what is compared (before vs.\ after a one-parameter
+post-hoc transform), and what is expected (ECE drops by roughly an order of
+magnitude; accuracy is unchanged to within seed variation).
+
+\guide{
+  \item Explain the problem the paper addresses and why it mattered at the time.
+  \item State the claim you test in one or two precise sentences, and point to the exact figure, table or section of the paper it comes from.
+  \item A testable claim names what is compared and what is expected, e.g.\ ``network A reaches lower training loss than network B at depth $L$''. ``The method works well'' is not a claim.
+  \item Do not reproduce the paper's abstract.
+}
+
+\section{Background and Method}
+\label{sec:method}
+
+\paragraph{Setup and notation.}
+We classify into $K$ classes. For an input $\vect{x}$ the network produces a logit
+vector $\vect{z} = f(\vect{x}) \in \R^{K}$. For a minibatch of $B$ inputs the logits
+form a matrix $\vect{Z} \in \R^{B \times K}$, one row per example. The softmax map
+$\sigma_{\mathrm{SM}} : \R^K \to \R^K$ turns a logit row $\vect{z}$ into a probability
+vector with entries
+\begin{equation}
+  \big(\sigma_{\mathrm{SM}}(\vect{z})\big)_k
+  = \frac{\exp(z_k)}{\sum_{j=1}^{K}\exp(z_j)},
+  \qquad k = 1,\dots,K ,
+  \label{eq:softmax}
+\end{equation}
+so each entry lies in $(0,1)$ and the $K$ entries sum to $1$. The predicted label is
+$\hat{y} = \arg\max_{k} z_k$ and its associated \emph{confidence} is
+$\hat{p} = \max_k \big(\sigma_{\mathrm{SM}}(\vect{z})\big)_k$. For a labelled example
+we write $y \in \{1,\dots,K\}$ for the ground truth and
+$\mathbf{1}[\cdot]$ for the indicator function.
+
+\paragraph{(1) Calibration, reliability diagrams, ECE and MCE.}
+A model is \emph{perfectly calibrated} if, for every confidence level $p \in [0,1]$,
+the accuracy conditioned on that confidence equals the confidence itself:
+$\Pr\big(\hat{y}=y \,\big|\, \hat{p}=p\big) = p$ for all $p$. This conditional
+probability cannot be estimated from finitely many points at a single value of $p$,
+so following \citet{naeini2015ece} we bin confidences. Given a test set of $N$
+examples $\{(\hat{p}_i,\hat{y}_i,y_i)\}_{i=1}^{N}$, partition the confidence interval
+$(0,1]$ into $M$ equal-width bins; bin $m$ is $I_m = \big(\frac{m-1}{M}, \frac{m}{M}\big]$
+and $B_m = \{\, i : \hat{p}_i \in I_m \,\}$ is the set of example indices that fall in
+it. We use $M=15$ as in the paper. For each non-empty bin define the empirical
+accuracy and the mean confidence
+\begin{align}
+  \mathrm{acc}(B_m)  &= \frac{1}{|B_m|}\sum_{i \in B_m} \mathbf{1}[\hat{y}_i = y_i],
+  \label{eq:binacc}\\
+  \mathrm{conf}(B_m) &= \frac{1}{|B_m|}\sum_{i \in B_m} \hat{p}_i .
+  \label{eq:binconf}
+\end{align}
+A \emph{reliability diagram} plots $\mathrm{acc}(B_m)$ against the bin centre; a
+perfectly calibrated model lies on the diagonal, and bars below the diagonal
+(accuracy $<$ confidence) indicate overconfidence. The per-bin calibration gap is
+$\big|\mathrm{acc}(B_m) - \mathrm{conf}(B_m)\big|$. The \emph{Expected Calibration
+Error} is the gap averaged over bins, weighted by how many examples fall in each:
+\begin{equation}
+  \mathrm{ECE} = \sum_{m=1}^{M} \frac{|B_m|}{N}
+                 \big|\,\mathrm{acc}(B_m) - \mathrm{conf}(B_m)\,\big| .
+  \label{eq:ece}
+\end{equation}
+The weight $|B_m|/N$ is the fraction of test examples in bin $m$, so the weights sum
+to $1$ and ECE is a weighted mean of the gaps, i.e.\ an estimate of
+$\E_{\hat{p}}\big[\,|\,\mathrm{acc}-\mathrm{conf}\,|\,\big]$. The \emph{Maximum
+Calibration Error} reports the worst bin instead of the average,
+\begin{equation}
+  \mathrm{MCE} = \max_{m \in \{1,\dots,M\}} \big|\,\mathrm{acc}(B_m) - \mathrm{conf}(B_m)\,\big| ,
+  \label{eq:mce}
+\end{equation}
+and is the relevant quantity when any single high-confidence-but-wrong region is
+unacceptable. Both ECE and MCE are reported as percentages.
+
+\paragraph{(2) Softmax with temperature; accuracy invariance.}
+Temperature scaling introduces one scalar $T>0$ and replaces the softmax in
+\eqref{eq:softmax} by its tempered form applied to the logits:
+\begin{equation}
+  \hat{q}_k(\vect{z};T)
+  = \frac{\exp(z_k/T)}{\sum_{j=1}^{K}\exp(z_j/T)} .
+  \label{eq:tsoftmax}
+\end{equation}
+At $T=1$ this is the original softmax; $T>1$ flattens the distribution towards
+uniform (lower confidence) and $T<1$ sharpens it (higher confidence). The calibrated
+confidence is $\hat{q} = \max_k \hat{q}_k(\vect{z};T)$.
+
+We now show the predicted label is \emph{unchanged} for every $T>0$. The softmax is a
+strictly increasing function of its argument composed with a shared normalizer, so
+the index of the largest probability is the index of the largest logit:
+$\arg\max_k \hat{q}_k(\vect{z};T) = \arg\max_k (z_k/T)$. Because $T>0$, dividing by
+$T$ is a strictly increasing transform of the real line, so it preserves order:
+for any two logits $z_a > z_b \iff z_a/T > z_b/T$. Hence
+$\arg\max_k (z_k/T) = \arg\max_k z_k = \hat{y}$, independent of $T$. Temperature
+scaling therefore changes \emph{which} probabilities are reported but never
+\emph{which class} is predicted, so top-1 test accuracy is identical before and
+after calibration. (The same argument shows MCE and ECE \emph{can} change, since
+those depend on the confidence values $\hat{q}$, not only on the argmax.)
+
+\paragraph{(3) Fitting $T$: single-parameter NLL minimization.}
+$T$ is chosen \emph{after} training, on a held-out validation set
+$\{(\vect{z}_i, y_i)\}_{i=1}^{N_{\mathrm{val}}}$ of logits (the network weights are
+frozen), by minimizing the negative log-likelihood of the tempered model:
+\begin{equation}
+  \mathcal{L}(T) = -\sum_{i=1}^{N_{\mathrm{val}}} \log \hat{q}_{y_i}(\vect{z}_i; T)
+  = \sum_{i=1}^{N_{\mathrm{val}}}
+    \Bigg[ \frac{z_{i,y_i}}{T}\cdot(-1) + \log\!\sum_{j=1}^{K} \exp\!\big(z_{i,j}/T\big) \Bigg]^{\!*} ,
+  \label{eq:nll}
+\end{equation}
+where the starred bracket is just $-\log \hat{q}_{y_i}$ written out using
+\eqref{eq:tsoftmax}. To derive $\mathrm{d}\mathcal{L}/\mathrm{d}T$ we differentiate a
+single term. Let $u = 1/T$, so $\mathrm{d}u/\mathrm{d}T = -1/T^2$, and write one
+example's loss as $\ell_i(u) = -z_{i,y_i} u + \log\sum_j \exp(z_{i,j} u)$. Then
+\begin{equation}
+  \frac{\mathrm{d}\ell_i}{\mathrm{d}u}
+  = -z_{i,y_i} + \frac{\sum_j z_{i,j}\exp(z_{i,j}u)}{\sum_j \exp(z_{i,j}u)}
+  = -z_{i,y_i} + \sum_{j=1}^{K} z_{i,j}\,\hat{q}_j(\vect{z}_i;T)
+  = \E_{j\sim\hat{q}_i}[z_{i,j}] - z_{i,y_i} ,
+  \label{eq:dldu}
+\end{equation}
+i.e.\ the expected logit under the tempered distribution minus the true-class logit.
+Applying the chain rule $\mathrm{d}\ell_i/\mathrm{d}T = (\mathrm{d}\ell_i/\mathrm{d}u)\cdot(-1/T^2)$
+and summing over the validation set gives
+\begin{equation}
+  \frac{\mathrm{d}\mathcal{L}}{\mathrm{d}T}
+  = -\frac{1}{T^2}\sum_{i=1}^{N_{\mathrm{val}}}
+    \Big( \E_{j\sim\hat{q}_i}[z_{i,j}] - z_{i,y_i} \Big) .
+  \label{eq:dldt}
+\end{equation}
+This is a one-dimensional smooth objective; we minimize it by gradient descent
+(equivalently L-BFGS) over the single scalar $T$, which is why temperature scaling
+is the cheapest member of the Platt-scaling family \citep{platt1999probabilistic}:
+Platt scaling fits an affine map $z \mapsto az+b$ on the logit, and temperature
+scaling is the special case $a = 1/T,\ b = 0$ shared across all classes, leaving the
+argmax (hence accuracy) fixed by part~(2).
+
+\paragraph{(4) Why NLL overfitting produces overconfidence.}
+\citet[\S4]{guo2017calibration} tie miscalibration to the training objective. After
+the network reaches near-perfect classification on the training set, the cross-entropy
+(NLL) loss is not yet zero: for an already-correctly-classified example the loss can
+still be reduced by pushing the true-class logit higher relative to the others, which
+only increases the reported confidence. With weight decay and a long training
+schedule the network keeps shrinking NLL by inflating confidences long after accuracy
+has saturated, so it ends up far more confident than it is accurate --- exactly the
+overconfidence that \eqref{eq:ece} measures as a large positive gap. Temperature
+scaling undoes this \emph{post hoc}: a single $T>1$ rescales every logit back down to
+the confidence level that best matches validation accuracy, without touching the
+decision boundary.
+
+\guide{
+  \item This is the theory part of the project.
+  \item Derive the key equations yourselves, step by step. Do not copy the final formula from the paper; show how it follows from its starting assumptions.
+  \item Define every symbol at first use and state the shape of every vector, matrix and tensor.
+  \item Use course notation where it exists. Cite course material or textbooks for standard results.
+  \item Explain \emph{why} the method should produce the claimed effect, not only \emph{what} it computes.
+  \item Every group member must be able to reproduce this derivation on the board during the presentation.
+}
+
+\section{Experimental Setup}
+\label{sec:setup}
+\begin{itemize}
+  \item \textbf{Data:} CIFAR-10 and CIFAR-100 \citep{krizhevsky2009cifar}, each with
+  $50{,}000$ training and $10{,}000$ test images at $32\times32\times3$. We hold out
+  a validation set for fitting $T$ by splitting the official training set into
+  $45{,}000$ train / $5{,}000$ validation, and keep the official $10{,}000$ test set
+  untouched, giving a fixed $45\mathrm{k}/5\mathrm{k}/10\mathrm{k}$ split. The split is
+  drawn once with a fixed seed (\texttt{SPLIT\_SEED}~$=$~\texttt{42}, same indices
+  across all three run seeds) so the validation set never leaks into training or test.
+  \textbf{Preprocessing:} per-channel normalization by the training-set mean/std;
+  standard CIFAR augmentation on the training stream only (random $32\times32$ crop
+  after 4-pixel reflection padding, random horizontal flip). No augmentation on
+  validation or test.
+  \item \textbf{Model:} ResNet-110, the CIFAR residual variant of
+  \citet{he2016resnet} with depth $6n+2$ at $n=18$ ($\approx 1.7\mathrm{M}$
+  parameters), the same architecture used for this cell of
+  \citet[Table~1]{guo2017calibration}.
+  \item \textbf{Training:} SGD with momentum $0.9$, weight decay $5\times10^{-4}$,
+  batch size $128$, initial learning rate $0.1$ decayed by $\times0.1$ at the
+  multi-step milestones $[100,150]$, for $200$ epochs; He initialization
+  \citep{he2016resnet}; cross-entropy (NLL) loss.
+  \item \textbf{Calibration:} after training, logits are cached on the $5\mathrm{k}$
+  validation set and a single temperature $T$ is fit by minimizing
+  \eqref{eq:nll} (L-BFGS, initialized at $T=1.0$). ECE and MCE
+  (\eqref{eq:ece}--\eqref{eq:mce}, $M=15$ equal-width bins) are then computed on the
+  test set before ($T=1$) and after the fitted $T$.
+  \item \textbf{Seeds:} three independent runs with seeds $\{0,1,2\}$ controlling
+  weight initialization, data-loader shuffling and augmentation sampling; all results
+  are reported as mean~$\pm$~standard deviation over these three seeds.
+  \item \textbf{Compute:} free-GPU tier (Google Colab / Kaggle single NVIDIA T4).
+  Approximate wall-clock per run: \texttt{TODO} h (to be filled after the first full
+  run); temperature fitting is a few seconds on cached logits.
+  \item \textbf{How hyperparameters were chosen:} all training hyperparameters are
+  taken directly from the paper / \citet{he2016resnet} and are \emph{not} tuned on our
+  data. The only fitted quantity, $T$, is optimized on the held-out validation set,
+  never on the test set.
+\end{itemize}
+
+\paragraph{Deviations from the paper.}
+Finalized after the runs complete; current candidate list (each will be kept or
+removed, with its expected effect on the result stated):
+\begin{itemize}
+  \item \textbf{TODO:} possible fallback from ResNet-110 to a shallower ResNet-56
+  ($n=9$) if the T4 memory/time budget forces it; a shallower net is typically
+  \emph{less} overconfident, so the uncalibrated ECE gap we reproduce may be smaller
+  than the paper's.
+  \item \textbf{TODO:} possible reduction of training epochs below $200$ (e.g.\ to
+  fit within a free-tier session limit); fewer epochs means less NLL overfitting
+  (\S\ref{sec:method}, part~4), which would also shrink the uncalibrated ECE.
+  \item \textbf{TODO:} the $45\mathrm{k}/5\mathrm{k}$ held-out split reduces the
+  training set relative to the paper's protocol; note and justify after runs.
+  \item \textbf{TODO:} record exact library versions (PyTorch/CUDA) and any default
+  that differs from the paper.
+\end{itemize}
+
+\guide{
+  \item Another student should be able to repeat your experiments from this section and your code alone.
+  \item Report every hyperparameter, including the ones you left at library defaults.
+  \item Run each configuration with at least 3 different random seeds.
+  \item List every deviation from the original paper (smaller dataset, fewer epochs, different architecture, \dots) and explain why you made it and how it might affect the result.
+  \item Say how hyperparameters were chosen. Choosing them on the test set is not acceptable.
+}
+
+\section{Results}
+\label{sec:results}
+Table~\ref{tab:results} places our ResNet-110 numbers next to the two cells of
+\citet[Table~1]{guo2017calibration} we reproduce. All "Ours" entries are
+mean~$\pm$~std over seeds $\{0,1,2\}$; the paper reports single values.
+Figures~\ref{fig:reliability} and~\ref{fig:tsweep} are the reproduced reliability
+diagrams and the validation-NLL-vs-$T$ sweep. \textbf{TODO:} all macro values below
+are filled by \texttt{../runs/aggregate.py}; empty entries show as bold \texttt{??.??}
+until then.
+
+\begin{table}[h]
+  \centering
+  \caption{ResNet-110 calibration before vs.\ after temperature scaling, reproducing
+  two cells of \citet[Table~1]{guo2017calibration}. Accuracy and NLL are top-1 test
+  metrics; ECE and MCE use $M=15$ equal-width bins; $T$ is the fitted temperature.
+  Accuracy and NLL rows are identical before/after since temperature scaling does not
+  change the argmax (\S\ref{sec:method}); only the confidence-dependent metrics move.
+  "Ours" is mean~$\pm$~std over three seeds.}
+  \label{tab:results}
+  \small
+  \resizebox{\linewidth}{!}{%
+  \begin{tabular}{llcccc}
+    \toprule
+    & & \multicolumn{2}{c}{CIFAR-10} & \multicolumn{2}{c}{CIFAR-100} \\
+    \cmidrule(lr){3-4}\cmidrule(lr){5-6}
+    Metric & Stage & Paper & Ours & Paper & Ours \\
+    \midrule
+    \multirow{2}{*}{Accuracy (\%)} & before & TODO & \accCTen & TODO & \accCHundred \\
+                                   & after  & TODO & \accCTen & TODO & \accCHundred \\
+    \midrule
+    \multirow{2}{*}{NLL}           & before & TODO & \texttt{??.??} $\pm$ \texttt{?.??} & TODO & \texttt{??.??} $\pm$ \texttt{?.??} \\
+                                   & after  & TODO & \texttt{??.??} $\pm$ \texttt{?.??} & TODO & \texttt{??.??} $\pm$ \texttt{?.??} \\
+    \midrule
+    \multirow{2}{*}{ECE (\%)}      & before & 4.60 & \eceCTenBefore\ $\pm$ \texttt{?.??} & 16.53 & \eceCHundredBefore\ $\pm$ \texttt{?.??} \\
+                                   & after  & 0.83 & \eceCTenAfter\ $\pm$ \texttt{?.??}  & 1.26  & \eceCHundredAfter\ $\pm$ \texttt{?.??} \\
+    \midrule
+    \multirow{2}{*}{MCE (\%)}      & before & TODO & \texttt{??.??} $\pm$ \texttt{?.??} & TODO & \texttt{??.??} $\pm$ \texttt{?.??} \\
+                                   & after  & TODO & \texttt{??.??} $\pm$ \texttt{?.??} & TODO & \texttt{??.??} $\pm$ \texttt{?.??} \\
+    \midrule
+    Fitted $T$                     &        & TODO & \tempCTen\ $\pm$ \texttt{?.??} & TODO & \tempCHundred\ $\pm$ \texttt{?.??} \\
+    \bottomrule
+  \end{tabular}%
+  }
+\end{table}
+
+\begin{figure}[h]
+  \centering
+  \begin{subfigure}{0.48\linewidth}
+    \centering
+    % TODO: \includegraphics[width=\linewidth]{../runs/cifar10_seed0/figures/reliability_before.pdf}
+    \fbox{\parbox[c][4cm][c]{\dimexpr\linewidth-2\fboxsep-2\fboxrule\relax}{\centering Reliability diagram placeholder\\(before, $T=1$)\\{\footnotesize\ttfamily ../runs/.../figures/\\reliability\_before.pdf}}}
+    \caption{Before calibration.}
+    \label{fig:rel-before}
+  \end{subfigure}\hfill
+  \begin{subfigure}{0.48\linewidth}
+    \centering
+    % TODO: \includegraphics[width=\linewidth]{../runs/cifar10_seed0/figures/reliability_after.pdf}
+    \fbox{\parbox[c][4cm][c]{\dimexpr\linewidth-2\fboxsep-2\fboxrule\relax}{\centering Reliability diagram placeholder\\(after, fitted $T$)\\{\footnotesize\ttfamily ../runs/.../figures/\\reliability\_after.pdf}}}
+    \caption{After calibration.}
+    \label{fig:rel-after}
+  \end{subfigure}
+  \caption{Reliability diagrams for ResNet-110 on CIFAR-10 (seed 0), $M=15$ bins. The
+  $x$-axis is confidence and the $y$-axis is accuracy per bin; the diagonal is perfect
+  calibration and the gap to it is the per-bin term of \eqref{eq:ece}. \textbf{TODO:}
+  swap the boxes for the generated PDFs and ensure axes, legend and the
+  accuracy/confidence bars are labelled.}
+  \label{fig:reliability}
+\end{figure}
+
+\begin{figure}[h]
+  \centering
+  % TODO: \includegraphics[width=0.7\linewidth]{../runs/cifar10_seed0/figures/t_sweep.pdf}
+  \fbox{\parbox[c][4cm][c]{0.7\linewidth}{\centering $T$-sweep placeholder\\{\footnotesize\ttfamily ../runs/.../figures/t\_sweep.pdf}}}
+  \caption{Validation NLL (\eqref{eq:nll}) as a function of temperature $T$, with the
+  fitted minimum marked. Confirms the objective is smooth and single-minimum in $T$.
+  \textbf{TODO:} replace with generated figure; label axes (NLL vs.\ $T$) and mark the
+  fitted $T^\star$.}
+  \label{fig:tsweep}
+\end{figure}
+
+\guide{
+  \item Report what you measured, without interpretation; interpretation goes in the Discussion.
+  \item Put your numbers next to the original paper's numbers. If your setting differs, say so in the caption.
+  \item Every number is mean $\pm$ standard deviation over seeds. A single run is not a result.
+  \item Recreate the paper's key figure with your own data where possible, so the two can be compared directly.
+  \item Every figure needs labelled axes with units, a legend, and a caption that can be understood without the text. Refer to every table and figure in the text.
+}
+
+\section{Discussion}
+\label{sec:discussion}
+\textbf{Does the claim hold? (TODO after runs.)} State directly whether the two
+claims held, partially held, or did not hold: (i) ResNet-110 is substantially
+miscalibrated before calibration (uncalibrated ECE \eceCTenBefore\,\% / \eceCHundredBefore\,\%
+vs.\ the paper's $4.60\%$ / $16.53\%$), and (ii) temperature scaling drops ECE to
+\eceCTenAfter\,\% / \eceCHundredAfter\,\% while test accuracy is unchanged at
+\accCTen\,\% / \accCHundred\,\%.
+
+\textbf{Accuracy invariance as an internal check (TODO confirm).} The before/after
+accuracy rows of Table~\ref{tab:results} should be bit-identical by the argument in
+\S\ref{sec:method}, part~(2); if they differ, the pipeline has a bug (e.g.\ $T$
+applied before the argmax, or metrics computed on different splits). Report this as a
+sanity check that held.
+
+\textbf{Agreements / disagreements (TODO).} Explain any gap between our uncalibrated
+ECE and the paper's using \S\ref{sec:setup}: a shorter schedule or a shallower
+fallback model would reduce NLL overfitting (\S\ref{sec:method}, part~4) and hence
+the overconfidence we reproduce, so smaller-than-paper ECE would be \emph{expected},
+not a failure.
+
+\textbf{Seed dependence (TODO).} Compare the before$\to$after ECE reduction against
+the std over seeds: if the reduction is much larger than the spread, the effect is
+robust; if the std is comparable to a quoted difference, say so explicitly.
+
+\textbf{Limitations (TODO).} Note single-architecture / two-dataset scope, free-tier
+compute caps, and what we would test next with more compute (more architectures from
+Table~1, vector/matrix scaling baselines, more seeds).
+
+\guide{
+  \item Answer directly: does the claim hold in your setting, partially hold, or not hold?
+  \item Explain every agreement and disagreement with the original results using the theory from Section~\ref{sec:method} and your deviations from Section~\ref{sec:setup}.
+  \item State which conclusions depend on seed, initialization or hyperparameter choices. If the difference between two methods is smaller than the spread over seeds, say so.
+  \item A careful, well-explained failure to reproduce is a valid result. An unexplained one is not.
+  \item State the limitations of your reproduction and what you would test next with more compute.
+}
+
+\section{Conclusion}
+\label{sec:conclusion}
+We reproduced two ResNet-110 cells of \citet{guo2017calibration} on CIFAR-10 and
+CIFAR-100 under a free-GPU budget, measuring ECE/MCE with $M=15$ bins before and
+after single-parameter temperature scaling over three seeds. \textbf{TODO: once the
+macros are filled, close with one sentence stating whether our numbers support the
+paper's claim that modern networks are overconfident and that a single temperature
+largely fixes calibration at no cost to accuracy.}
+
+\guide{
+  \item A short paragraph: what you tested, what you found, and what it means for the paper's claim.
+  \item No new results or arguments here.
+}
+
+\section*{Contributions}
+\begin{itemize}
+  \item \textbf{Ahmet Selim Fedakar:} \texttt{TODO} (e.g.\ method derivation
+  \S\ref{sec:method}, temperature-scaling implementation, write-up).
+  \item \textbf{İhsan Tanrıverdi:} \texttt{TODO} (e.g.\ ResNet-110 training pipeline,
+  seed runs, compute setup).
+  \item \textbf{Kaan Develioğlu:} \texttt{TODO} (e.g.\ ECE/MCE and reliability-diagram
+  code, figures, results aggregation).
+\end{itemize}
+
+\guide{
+  \item Describe concretely what each member did (derivation, implementation, experiments, writing).
+  \item Every member is expected to understand the whole project, not only their own part.
+}
+
+\section*{Use of AI Tools}
+\textbf{TODO (student to complete honestly, per the CMP4509 course policy).} State
+which AI tools were used, for what, and in which parts of the work (e.g.\ code
+scaffolding, debugging, prose editing, LaTeX), or state clearly that none were used.
+Do not leave this section blank; the course requires an explicit, truthful
+disclosure here.
+
+\guide{
+  \item State which tools were used, for what, and in which parts of the work.
+  \item If none were used, say so.
+}
+
+\section*{Code}
+\url{https://github.com/selimfedakar/calibration-repro}
+
+\noindent\textbf{TODO:} confirm the repository is public before submission and that
+its README explains how to run the Colab/Kaggle notebook top to bottom to reproduce
+the numbers and figures in this report. A report without a working public repo link
+receives 0 points.
+
+\guide{
+  \item Mandatory: link to your group's own public GitHub repository containing the reproduction. A report without it receives 0 points.
+  \item The repository needs a README explaining how to run the code.
+  \item The notebooks must run top to bottom on a free platform (Colab or Kaggle) and produce the numbers and figures in this report.
+}
+
+\bibliographystyle{plainnat}
+\bibliography{references}
+
+\guide{
+  \item Cite the original paper and every other source you used, including code repositories and blog posts.
+  \item Use BibTeX entries from the publisher or the venue, not from search-engine snippets.
+}
+
+\end{document}
