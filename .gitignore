@@ -1,0 +1,16 @@
+data/
+runs/
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+report/main.pdf
+*.aux
+*.log
+*.bbl
+*.blg
+*.out
+*.toc
+*.fls
+*.fdb_latexmk
+*.synctex.gz
