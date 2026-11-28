@@ -88,6 +88,25 @@ def test_transform_divides_by_temperature():
     assert torch.allclose(out, logits / 2.0)
 
 
+def test_temperature_scaling_preserves_argmax():
+    """Dividing logits by any T > 0 leaves the predicted class unchanged.
+
+    This is the invariance the whole method relies on: temperature scaling moves
+    confidences (and hence ECE/MCE/NLL) but never top-1 accuracy. We assert the
+    argmax is bit-for-bit identical to the raw logits' argmax across a range of
+    temperatures, both below and well above 1.
+    """
+    torch.manual_seed(5)
+    logits = torch.randn(256, 10)
+    base_pred = logits.argmax(dim=1)
+    for t in (0.5, 1.0, 2.5, 10.0):
+        temp = TemperatureScaling(init_temp=t)
+        scaled_pred = temp.transform(logits).argmax(dim=1)
+        assert torch.equal(scaled_pred, base_pred), f"argmax changed at T={t}"
+        # same result via plain division, independent of the module
+        assert torch.equal((logits / t).argmax(dim=1), base_pred), f"T={t}"
+
+
 def test_mce_at_least_ece():
     torch.manual_seed(3)
     logits = torch.randn(500, 4) * 3
